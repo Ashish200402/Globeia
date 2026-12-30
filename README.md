@@ -2,6 +2,10 @@
 
 Globeia engineering internship take-home task built with **Next.js (App Router, React 19)**, **strict TypeScript**, **PostgreSQL + Prisma ORM**, **Redis (`ioredis`)**, and **Vitest**.
 
+- **Live Demo:** https://globeia-ynol.vercel.app/
+- **Customer Status Lookup:** https://globeia-ynol.vercel.app/status
+- **Health Check (PostgreSQL + Redis):** https://globeia-ynol.vercel.app/api/health
+
 > **Reference Date (`TODAY`):** `2027-01-11` (Monday, 11 January 2027) — configured in one place ([src/lib/config.ts](src/lib/config.ts)) via optional `APP_TODAY`.
 
 ---
@@ -130,10 +134,17 @@ The queue excludes `DELIVERED` orders and deterministically scores every open or
 
 ---
 
-## Personal Notes *(Replace TODOs in your own words before submitting)*
+## New Tool, AI Usage & Reflection
 
-- **New tool I learned (Prisma / Redis) & how I learned it:** *(TODO — e.g., I learned Prisma ORM for PostgreSQL schema/migrations/transactions and Redis via Upstash + `ioredis` for caching and rate limiting.)*
-- **One thing that confused me:** *(TODO — e.g., `ioredis` failing with `lazyConnect: true` + `enableOfflineQueue: false` until calling `connect()` explicitly, or Prisma `EPERM` DLL locks on Windows while `next dev` is running.)*
-- **How I used AI, what I checked, and one thing it got wrong / I changed:** *(TODO — describe what AI generated, what you verified manually/with tests, and one concrete change you made — e.g., switching from SQLite to local PostgreSQL 19 or trimming the Part 2 write-up.)*
-- **What is unfinished / what I'd do next:** *(TODO — e.g., ops authentication & RBAC, configurable public-holiday calendar, duplicate merge/cancel workflow, BullMQ background reminder emails, pagination for thousands of orders.)*
-- **Total time spent:** *(TODO — e.g., ~5.5 hours)*
+- **New tools I learned & how I learned them:** I used **Prisma ORM** (with PostgreSQL) and **Redis** (`ioredis` via Upstash) for the first time in a full-stack Next.js app. I learned them by reading the docs and wiring real features end-to-end: relational schema/migrations, atomic `$transaction` updates with optimistic stage checks, response caching with `SCAN`-based invalidation, and fixed-window rate limiting on `/api/status`.
+- **What confused me:**
+  1. Using `ioredis` with `lazyConnect: true` and `enableOfflineQueue: false` caused commands to fail immediately until adding an explicit `ensureConnected()` helper before commands, and increasing `connectTimeout` for remote Upstash TLS handshakes.
+  2. On Windows, running `npx prisma generate` hit an `EPERM` DLL lock while `npm run dev` was still running.
+  3. Switching tests from local PostgreSQL to remote Neon caused `npx prisma db push` in `beforeAll` to exceed Vitest's default 10s hook timeout — fixed by applying committed migration SQL directly inside isolated test schemas (`tests/test-db.ts`).
+- **How I used AI, what I checked, and what I changed:** I used AI assistance to scaffold the initial Next.js/Prisma/Vitest structure, CSS, and test drafts. I verified the 12 sample orders' SLA calculations against the calendar, ran the test suite and build locally and against Neon + Upstash, and made concrete direction changes: switched the database from SQLite to PostgreSQL (local pgAdmin 4 + Neon for deployment), added Redis caching/rate limiting with graceful fallback, refactored into OOP patterns (`OrderStateMachine`, `PriorityScorer` Strategy, `OrderService` DI), and cleaned up stale SQLite files.
+- **What is unfinished / what I'd do next:**
+  - Authentication and role-based access control for operations staff (instead of typed `actorName`).
+  - Grouping duplicate orders (`PT-1007`, `PT-1008`) in **Today's Top 10** plus a dedicated merge/cancel workflow.
+  - Configurable public-holiday calendar and timezone-aware customer notifications (e.g., via BullMQ).
+  - Pagination/search for high order volumes and Playwright end-to-end browser tests.
+- **Rough time spent:** ~5–6 hours *(update this with your exact total time before submitting)*.

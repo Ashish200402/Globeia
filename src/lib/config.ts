@@ -27,19 +27,11 @@ export function getToday(envToday: string | undefined = process.env.APP_TODAY): 
 
 export const TODAY = getToday();
 
-/**
- * SLA Clock Policy:
- * Putting an order ON_HOLD does NOT pause the SLA clock.
- * Rationale: Keeping the clock ticking ensures held orders (especially stale or
- * undocumented holds like PT-1009) never silently disappear from Late / At-Risk views.
- */
+
 export const HOLD_PAUSES_SLA = false;
 
-/**
- * Number of upcoming working days (inclusive of TODAY) considered "AT_RISK".
- * TODAY <= dueDate <= addWorkingDays(TODAY, AT_RISK_WINDOW_WORKING_DAYS).
- */
+
 export const AT_RISK_WINDOW_WORKING_DAYS = 2;
 
-/** Maximum number of orders returned in the "Today's Top 10" priority queue. */
+
 export const TOP_PRIORITY_LIMIT = 10;
