@@ -1,45 +1,47 @@
 # PaperTrail — Order Tracking App
 
-Globeia engineering internship take-home task built with **Next.js (App Router, React 19)**, **strict TypeScript**, **PostgreSQL + Prisma ORM**, **Redis (`ioredis`)**, and **Vitest**.
+Globeia engineering internship take-home task built with **Next.js (App Router, React 19)**, **strict TypeScript**, **PostgreSQL (Neon) + Prisma ORM**, **Redis (Upstash, `ioredis`)**, and **Vitest**.
 
-- **Live Demo:** https://globeia-ynol.vercel.app/
-- **Customer Status Lookup:** https://globeia-ynol.vercel.app/status
-- **Health Check (PostgreSQL + Redis):** https://globeia-ynol.vercel.app/api/health
-
-> **Reference Date (`TODAY`):** `2027-01-11` (Monday, 11 January 2027) — configured in one place ([src/lib/config.ts](src/lib/config.ts)) via optional `APP_TODAY`.
+> **Live Demo (No Local Setup Needed):** **https://globeia-ynol.vercel.app/**  
+> Everything is deployed and seeded with the exact 12 orders from the task specification. You can review every feature, edge case, and API endpoint directly in the browser below.
+>
+> **Reference Date (`TODAY`):** `2027-01-11` (Monday, 11 January 2027) — configured in one place ([src/lib/config.ts](src/lib/config.ts)) via `APP_TODAY`.
 
 ---
 
-## Quick Start (3 Commands)
+## Try It Live (60-Second Reviewer Guide)
 
-Ensure PostgreSQL is running (or run `docker compose up -d` for both PostgreSQL and Redis) and configure `.env` from `.env.example`, then:
+| What to Check | Live Link | What to Expect |
+|---|---|---|
+| **Operations Queue & Filters** | [globeia-ynol.vercel.app](https://globeia-ynol.vercel.app/) | 12 orders (4 Late, 4 At Risk, 3 On Track, 1 Delivered, 2 On Hold). Click summary cards or dropdowns to filter by stage and risk status. |
+| **Part 2: Today's Top 10** | [Open `/` → **Today's Top 10** tab](https://globeia-ynol.vercel.app/) | Excludes `DELIVERED`, ranks open orders deterministically with score breakdown (`SLA / Needed-by / Stale / Actionability`) and 1-line **Why Picked** reason. |
+| **Saturday Start (`PT-1006`)** | [/orders/PT-1006](https://globeia-ynol.vercel.app/orders/PT-1006) | Received Sat `2027-01-02` → SLA Day 1 is Mon `2027-01-04` → Due `2027-01-15` (`ON_TRACK`). |
+| **Possible Duplicates (`PT-1007` & `PT-1008`)** | [/orders/PT-1007](https://globeia-ynol.vercel.app/orders/PT-1007) | Identical Priya Nair submissions both kept in PostgreSQL with cross-linked duplicate warning flags. |
+| **Missing Hold Reason (`PT-1009`)** | [/orders/PT-1009](https://globeia-ynol.vercel.app/orders/PT-1009) | Seeded `ON_HOLD` with `holdReason: null` — preserved as-is and flagged; new holds strictly require a reason. |
+| **Stage Transitions & History** | [/orders/PT-1011](https://globeia-ynol.vercel.app/orders/PT-1011) | Try **Put Order On Hold** with a blank reason (rejected `400`), or enter your name and advance one step forward (atomic `$transaction` + immutable `OrderHistory` + Redis cache invalidation). |
+| **Customer Status & Privacy** | [/status](https://globeia-ynol.vercel.app/status) | Enter `PT-1003` + `Mei.Tanaka@Example.com ` (mixed case + trailing space works!). Try `PT-1009` + `owen.clarke@example.com` (safe plain-English hold copy, zero internal leaks). Try a wrong email (generic `Order not found`). |
+| **Live PostgreSQL + Redis Health** | [/api/health](https://globeia-ynol.vercel.app/api/health) | Returns `{"status":"ok","databaseEngine":"postgresql","database":"connected","redis":"connected"}`. |
+| **Live Redis Cache (`MISS` → `HIT`)** | [/api/orders](https://globeia-ynol.vercel.app/api/orders) | Reload twice and inspect the **`X-Cache`** response header in DevTools (`MISS` then `HIT`, 60s TTL; auto-invalidated on valid transitions). |
 
-```bash
-npm install
-npx prisma migrate deploy && npx tsx prisma/seed.ts
-npm run dev
-```
+*(Note: All links above point to the live Vercel deployment backed by Neon PostgreSQL in `ap-southeast-1` and Upstash Redis — no local database or setup is required to evaluate the app. The very first request after idle may take a couple of seconds for a serverless cold start.)*
 
-Run tests and checks:
+---
 
-```bash
-npm run test        # Vitest unit, OOP, API route, Redis & PostgreSQL integration tests
-npx tsc --noEmit    # Strict TypeScript typecheck
-npm run build       # Prisma generate + production Next.js build
-```
+## Automated Verification Summary
 
-| URL | Description |
-|---|---|
-| `http://localhost:3000/` | Operations queue, SLA filters, edge-case flags & **Today's Top 10** tab |
-| `http://localhost:3000/orders/PT-1001` | Order detail, transition actions & immutable audit history |
-| `http://localhost:3000/status` | Privacy-safe customer status lookup (reference + email) |
-| `http://localhost:3000/api/health` | Live PostgreSQL & Redis connection status |
+Tested end-to-end against **live Neon PostgreSQL** (isolated schemas `test_integration` and `test_redis`, auto-dropped after each run) and **Upstash Redis**:
 
-### Environment Variables (`.env.example`)
-
-- `DATABASE_URL` — PostgreSQL URL, e.g. `postgresql://postgres:YOUR_PASSWORD@localhost:5432/PaperTrail?schema=public`
-- `APP_TODAY` — optional `YYYY-MM-DD` override (defaults to `"2027-01-11"`)
-- `REDIS_URL` — optional Redis URL (Upstash `rediss://...` or local `redis://127.0.0.1:6379`). When unset or unreachable, the app falls back gracefully to PostgreSQL reads and an in-memory rate limiter.
+- **`npx tsc --noEmit`:** 0 TypeScript errors (`strict: true`, `noUncheckedIndexedAccess: true`)
+- **`npm run test`:** **8/8 test files, 46/46 tests passed**
+  - Working-day & SLA boundary math (`+0`, `+1`, `+2`, `+3` working days, Fri→Mon, Sat `PT-1006`, `ON_HOLD` ticking) — `11 tests`
+  - State-machine transition rules (`OrderStateMachine`) — `12 tests`
+  - Part 2 priority scorer & cap/exclusion rules — `3 tests`
+  - OOP contracts (custom `PriorityRule` extension, typed error hierarchy) — `3 tests`
+  - Customer view privacy sanitizer & email normalization — `3 tests`
+  - Redis caching (`MISS` → `HIT`), `SCAN` invalidation, `ECONNREFUSED` fallback & rate limiter — `5 tests`
+  - Direct HTTP API route handlers (`200` / `400` / `404` / `409` + zero DB mutation on invalid calls) — `5 tests`
+  - Idempotent seed, exact 12-order SLA verification, `$transaction` atomicity & `PT-1009` resume — `4 tests`
+- **`npx next build`:** clean production build, 0 warnings, 0 errors
 
 ---
 
@@ -53,8 +55,8 @@ flowchart LR
   SVC --> SM["OrderStateMachine<br/>(src/lib/transitions.ts)"]
   SVC --> PS["PriorityScorer + Rules<br/>(src/lib/priority.ts)"]
   SVC --> CV["Customer Projection<br/>(src/lib/customer-view.ts)"]
-  SVC --> DB["PostgreSQL + Prisma<br/>($transaction + OrderHistory)"]
-  SVC --> RD["Redis Cache & Rate Limit<br/>(fail-fast fallback)"]
+  SVC --> DB["Neon PostgreSQL + Prisma<br/>($transaction + OrderHistory)"]
+  SVC --> RD["Upstash Redis Cache & Rate Limit<br/>(fail-fast fallback)"]
 ```
 
 | Principle / Pattern | Where Used | Why It Matters |
@@ -64,7 +66,7 @@ flowchart LR
 | **Dependency Injection (DIP)** | `OrderService` in [orders-service.ts](src/lib/orders-service.ts) | Injects `db`, `redis`, `stateMachine`, `priorityScorer`, and `todayProvider` for clean, isolated unit and integration testing. |
 | **Typed Error Hierarchy** | `ServiceError` → `ValidationError` (400), `NotFoundError` (404), `ConflictError` (409) in [errors.ts](src/lib/errors.ts) | Maps domain failures cleanly to HTTP status codes with zero raw stack leaks. |
 | **Single Source of Truth (DRY)** | `filterOrders` reused in UI + API; `normalizeEmail`/`normalizeReference` reused in seed + service | Eliminates drift between seeding, server validation, and client filtering. |
-| **Atomic Persistence + Cache Invalidation** | `prisma.$transaction` + optimistic `updateMany` + post-commit `SCAN`/`DEL` | Prevents race conditions and guarantees zero history rows on rejected `400`/`409` calls and zero stale reads after commits. |
+| **Atomic Persistence + Cache Invalidation** | `prisma.$transaction` + optimistic `updateMany` + post-commit `SCAN`/`DEL` | Prevents race conditions, guarantees zero history rows on rejected `400`/`409` calls, and prevents stale cached reads after commits. |
 
 ---
 
@@ -72,11 +74,13 @@ flowchart LR
 
 | Method & Path | Purpose | Notable Behavior |
 |---|---|---|
-| `GET /api/orders?stage=&risk=` | Ops queue, summary counts & Top 10 | Validated filters (`400` on invalid); Redis cached (`X-Cache: HIT\|MISS\|BYPASS`, 60s TTL) |
-| `GET /api/orders/:reference` | Order detail + immutable history | Case-insensitive reference lookup; `404` if missing |
+| [`GET /api/orders?stage=&risk=`](https://globeia-ynol.vercel.app/api/orders) | Ops queue, summary counts & Top 10 | Validated filters (`400` on invalid); Redis cached (`X-Cache: HIT\|MISS\|BYPASS`, 60s TTL) |
+| [`GET /api/orders/:reference`](https://globeia-ynol.vercel.app/api/orders/PT-1006) | Order detail + immutable history | Case-insensitive reference lookup; `404` if missing |
 | `POST /api/orders/:reference/transition` | `ADVANCE`, `HOLD`, or `RESUME` | Server-enforced rules; `400`/`404`/`409` on violations; atomic `$transaction`; invalidates cache on commit |
 | `POST /api/status` | Customer status lookup | `POST` keeps email out of URL logs; rate-limited (`20/60s/IP`, `429` + `Retry-After`); generic `404` prevents enumeration |
-| `GET /api/health` | Dependency check | Returns `{ status, databaseEngine: "postgresql", database, redis }` |
+| [`GET /api/health`](https://globeia-ynol.vercel.app/api/health) | Dependency check | Returns `{ status, databaseEngine: "postgresql", database, redis }` |
+
+*(Test direct server-side rule enforcement against the live API with any HTTP client, e.g. `POST https://globeia-ynol.vercel.app/api/orders/PT-1005/transition` with `{"action":"HOLD","actorName":"Reviewer","holdReason":"Test"}` → returns `409 Conflict` and leaves the database unchanged.)*
 
 ---
 
@@ -131,6 +135,20 @@ The queue excludes `DELIVERED` orders and deterministically scores every open or
 | `PT-1012` | Grace Mwangi | `FINGERPRINT` (3d) | 2027-01-05 | 2027-01-06 | 2027-01-08 | -1 | `DOCS_CHECKED` | `LATE` |
 
 *(Summary: 12 total · 11 open · 4 Late · 4 At Risk · 3 On Track · 1 Delivered · 2 On Hold · 2 Possible duplicates · 1 Missing hold reason.)*
+
+---
+
+## Optional: Run Locally (3 Commands)
+
+Not required for review since the live deployment above is fully functional, but if you want to run locally:
+
+```bash
+npm install
+npx prisma migrate deploy && npx tsx prisma/seed.ts
+npm run dev
+```
+
+*(Configure `.env` from `.env.example` with a PostgreSQL `DATABASE_URL`. Optional: run `docker compose up -d` for local PostgreSQL + Redis, or omit `REDIS_URL` for automatic in-memory fallback. Run `npm run test` to execute all 46 tests.)*
 
 ---
 
