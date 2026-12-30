@@ -1,4 +1,3 @@
-import { execSync } from "node:child_process";
 import { PrismaClient } from "@prisma/client";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { seedOrders } from "../prisma/seed";
@@ -12,6 +11,10 @@ import {
   resetMemoryRateLimitForTests,
   type RedisClientLike,
 } from "@/lib/redis";
+import {
+  setupIsolatedTestSchema,
+  teardownIsolatedTestSchema,
+} from "./test-db";
 
 class FakeRedis implements RedisClientLike {
   public readonly data = new Map<string, string>();
@@ -81,44 +84,15 @@ function createFailingRedis(): RedisClientLike {
 }
 
 const TEST_SCHEMA = "test_redis";
-
-function withSchema(baseUrl: string, schema: string): string {
-  const url = new URL(baseUrl);
-  url.searchParams.set("schema", schema);
-  return url.toString();
-}
-
-const BASE_DB_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? "";
 let prisma: PrismaClient;
 
 beforeAll(async () => {
-  if (!BASE_DB_URL.startsWith("postgres")) {
-    throw new Error(
-      'PostgreSQL DATABASE_URL is required in .env (e.g. "postgresql://postgres:PASSWORD@localhost:5432/papertrail?schema=public").'
-    );
-  }
-
-  const testDbUrl = withSchema(BASE_DB_URL, TEST_SCHEMA);
-  prisma = new PrismaClient({
-    datasources: { db: { url: testDbUrl } },
-  });
-
-  await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${TEST_SCHEMA}" CASCADE`);
-  await prisma.$executeRawUnsafe(`CREATE SCHEMA "${TEST_SCHEMA}"`);
-
-  execSync("npx prisma db push --skip-generate --accept-data-loss", {
-    env: { ...process.env, DATABASE_URL: testDbUrl },
-    stdio: "pipe",
-  });
-
+  prisma = await setupIsolatedTestSchema(TEST_SCHEMA);
   await seedOrders(prisma);
 });
 
 afterAll(async () => {
-  if (prisma) {
-    await prisma.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${TEST_SCHEMA}" CASCADE`);
-    await prisma.$disconnect();
-  }
+  await teardownIsolatedTestSchema(prisma, TEST_SCHEMA);
 });
 
 beforeEach(() => {

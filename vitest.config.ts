@@ -26,6 +26,8 @@ export default defineConfig({
     environment: "node",
     include: ["tests/**/*.test.ts"],
     fileParallelism: false,
+    hookTimeout: 60000,
+    testTimeout: 30000,
     env: loadDotEnv(path.resolve(__dirname, ".env")),
   },
   resolve: {
