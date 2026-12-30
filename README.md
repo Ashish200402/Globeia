@@ -165,4 +165,4 @@ npm run dev
   - Grouping duplicate orders (`PT-1007`, `PT-1008`) in **Today's Top 10** plus a dedicated merge/cancel workflow.
   - Configurable public-holiday calendar and timezone-aware customer notifications (e.g., via BullMQ).
   - Pagination/search for high order volumes and Playwright end-to-end browser tests.
-- **Rough time spent:** ~5–6 hours *(update this with your exact total time before submitting)*.
+- **Rough time spent:** ~5 hours
