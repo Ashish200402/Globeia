@@ -1,11 +1,7 @@
 const DEFAULT_TODAY = "2027-01-11";
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-/**
- * Single source of truth for the application's reference date ("today").
- * Override via the APP_TODAY environment variable (YYYY-MM-DD).
- * Defaults to "2027-01-11" (Monday, 11 January 2027).
- */
+
 export function getToday(envToday: string | undefined = process.env.APP_TODAY): string {
   const candidate = envToday?.trim() || DEFAULT_TODAY;
   if (!ISO_DATE_PATTERN.test(candidate)) {
